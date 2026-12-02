@@ -1,7 +1,6 @@
 ## Engine adapter: keeps the clock, passes keys to the Session, and draws what it holds.
 ## It never decides rules: those live in core/session.gd.
 extends Node3D
-const Level = preload("res://core/level.gd")
 
 const GRID := Vector2i(48, 48)  # your call: bigger grids make the dragon feel finer
 const TICK_SECONDS := 0.1
@@ -12,49 +11,46 @@ const DIRECTIONS := {
 	"ui_left": Vector2i.LEFT,
 	"ui_right": Vector2i.RIGHT,
 }
+const GEM_GLOW := Color(0.1, 1.0, 0.3)  # saturated green: aura, light, and sparkles
+const GEM_CENTER_Y := 0.375  # the gem model is 3 voxels tall; this is its middle
 
 var session := Session.new(GRID, randi())
-var levels: Array[String] = []
-var current_level := 0
-var stage: Stage
 var meshes := {}  # kit piece name -> Mesh, shared by everything that shows it (Flyweight)
 var segments: Array[MeshInstance3D] = []
 var camera := Camera3D.new()
-var gem := MeshInstance3D.new()
 var score_label := Label.new()
 var message_label := Label.new()
 var flash := ColorRect.new()
+
+var gem_root := Node3D.new()  # sits on the gem's cell; everything below moves with it
+var gem := MeshInstance3D.new()
+var aura := MeshInstance3D.new()
+var gem_light := OmniLight3D.new()
+var sparkle := CPUParticles3D.new()
+
 var _clock := 0.0
+var _time := 0.0
 var _shake := 0.0
 var _shown_game_over := false
+var _appear := 1.0  # 0 -> 1 as a new gem pops in
+var _last_score := 0
+var _last_gem := Session.NO_GEM
 
 
 func _ready() -> void:
-	for file in DirAccess.get_files_at("res://levels"):
-		if file.ends_with(".txt"):
-			levels.append("res://levels/" + file)
-
-	levels.sort()
-	_load_level()
-
 	meshes = Stage.load_kit()
 	_build_stage()
 	_build_hud()
-	gem.mesh = meshes["gem"]
-	add_child(gem)
+	_build_gem()
+	_build_sparkle()
 	_draw_dragon()
 	_draw_gem()
 
 
 ## Input arrives as events, so even a tap shorter than one frame is never missed.
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey:
-		if event.pressed and not event.echo and event.keycode == KEY_N:
-			_next_level()
-			return
-
 	if session.game_over:
-		if event.is_action_pressed("ui_accept"):
+		if event.is_action_pressed("ui_accept"):  # Enter or Space
 			_restart()
 		return
 
@@ -70,7 +66,7 @@ func _process(delta: float) -> void:
 		session.tick()
 		_draw_dragon()
 		_draw_gem()
-	gem.rotation.y += 1.5 * delta  # a slow spin, just for looks
+	_animate_gem(delta)
 	flash.color.a = move_toward(flash.color.a, 0.0, delta)
 	_shake = move_toward(_shake, 0.0, delta)
 	_follow(delta)
@@ -78,16 +74,8 @@ func _process(delta: float) -> void:
 
 ## Sky, light, and tiles live in app/stage.gd; the camera follows the head.
 func _build_stage() -> void:
-	if stage != null:
-		remove_child(stage)
-		stage.queue_free()
-
-	stage = Stage.new(session.board.tiles, meshes)
-	add_child(stage)
-
-	if camera.get_parent() == null:
-		add_child(camera)
-
+	add_child(Stage.new(session.board.tiles, meshes))
+	add_child(camera)
 	camera.position = _center(session.dragon.body[0]) + CAMERA_OFFSET
 
 
@@ -110,6 +98,77 @@ func _build_hud() -> void:
 	message_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	message_label.add_theme_font_size_override("font_size", 36)
 	hud.add_child(message_label)
+
+
+## The gem model, a faint glowing halo around it, and a small light on the floor.
+func _build_gem() -> void:
+	gem.mesh = meshes["gem"]
+	gem_root.add_child(gem)
+
+	var halo := SphereMesh.new()
+	halo.radius = 0.4
+	halo.height = 0.8
+	var halo_material := StandardMaterial3D.new()
+	halo_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	halo_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	halo_material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	halo_material.albedo_color = Color(GEM_GLOW, 0.08)
+	halo.material = halo_material
+	aura.mesh = halo
+	gem_root.add_child(aura)
+
+	gem_light.light_color = GEM_GLOW
+	gem_light.omni_range = 2.5
+	gem_light.position.y = GEM_CENTER_Y
+	gem_root.add_child(gem_light)
+
+	add_child(gem_root)
+
+
+## A one-shot burst of glowing dots, played where a gem is eaten.
+func _build_sparkle() -> void:
+	sparkle.emitting = false
+	sparkle.one_shot = true
+	sparkle.amount = 32
+	sparkle.lifetime = 0.7
+	sparkle.explosiveness = 1.0
+	sparkle.direction = Vector3.UP
+	sparkle.spread = 180.0
+	sparkle.initial_velocity_min = 1.5
+	sparkle.initial_velocity_max = 3.5
+	sparkle.gravity = Vector3(0, -4, 0)
+	sparkle.scale_amount_min = 0.5
+	sparkle.scale_amount_max = 1.2
+
+	var dot := SphereMesh.new()
+	dot.radius = 0.05
+	dot.height = 0.1
+	var dot_material := StandardMaterial3D.new()
+	dot_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dot_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dot_material.vertex_color_use_as_albedo = true  # so the color ramp below shows
+	dot.material = dot_material
+	sparkle.mesh = dot
+
+	var fade := Gradient.new()  # pale green, then gem green, then gone
+	fade.set_color(0, Color(0.6, 1.0, 0.7))
+	fade.set_color(1, Color(GEM_GLOW, 0.0))
+	sparkle.color_ramp = fade
+	add_child(sparkle)
+
+
+## Idle: bob, spin, and a gentle pulse in the halo and light. Pop-in after a collect.
+func _animate_gem(delta: float) -> void:
+	_time += delta
+	var bob := sin(_time * 2.0) * 0.08
+	var pulse := 0.5 + 0.5 * sin(_time * 3.0)
+	gem.position.y = 0.15 + bob
+	gem.rotation.y += 1.5 * delta
+	aura.position.y = 0.15 + bob + GEM_CENTER_Y
+	aura.scale = Vector3.ONE * (0.9 + 0.15 * pulse)
+	gem_light.light_energy = 0.4 + 0.6 * pulse
+	_appear = move_toward(_appear, 1.0, delta * 4.0)
+	gem_root.scale = Vector3.ONE * _appear
 
 
 ## Ease toward the head each frame, so the camera glides while the dragon steps.
@@ -139,11 +198,18 @@ func _draw_dragon() -> void:
 		segment.rotation.y = placed[i][1] * PI / 2
 
 
-## Shows the gem, the score, and the start or end message. Reads game_over; no rules.
+## Shows the gem, the score, and the start or end message. Reads the Session; no rules.
+## A higher score than last time means a gem was eaten, so the sparkle plays there.
 func _draw_gem() -> void:
-	gem.visible = session.gem != Session.NO_GEM
-	gem.position = _center(session.gem) + Vector3(0, 0.15, 0)
-	score_label.text = "Level: %d | Gems: %d\nN: Next level" % [current_level + 1, session.score]
+	if session.score > _last_score and _last_gem != Session.NO_GEM:
+		_play_collect(_last_gem)
+	_last_score = session.score
+	_last_gem = session.gem
+
+	gem_root.visible = session.gem != Session.NO_GEM
+	gem_root.position = _center(session.gem)
+	score_label.text = "Gems: %d" % session.score
+
 	if session.game_over:
 		message_label.text = (
 			"The dragon curls up for a nap.\nGems: %d\nPress Enter to play again" % session.score
@@ -158,36 +224,21 @@ func _draw_gem() -> void:
 		message_label.text = ""
 
 
+## Sparkles where the gem was, and the next gem grows in from nothing.
+func _play_collect(cell: Vector2i) -> void:
+	sparkle.position = _center(cell) + Vector3(0, GEM_CENTER_Y, 0)
+	sparkle.restart()
+	_appear = 0.0
+
+
 func _center(cell: Vector2i) -> Vector3:
 	return Vector3(cell.x + 0.5, 0, cell.y + 0.5)
 
 
 ## A fresh run; a new seed so the first gem is not always in the same spot.
 func _restart() -> void:
-	_load_level()
+	session = Session.new(GRID, randi())
 	_shown_game_over = false
 	_clock = 0.0
-	_shake = 0.0
-	flash.color.a = 0.0
 	_draw_dragon()
 	_draw_gem()
-
-
-func _load_level() -> void:
-	if levels.is_empty():
-		session = Session.new(GRID, randi())
-		return
-
-	var board := Level.load_level(levels[current_level])
-
-	if board != null:
-		session = Session.new(board.size, randi(), 1, board)
-
-
-func _next_level() -> void:
-	if levels.is_empty():
-		return
-
-	current_level = (current_level + 1) % levels.size()
-	_restart()
-	_build_stage()

@@ -95,7 +95,7 @@ def make_materials():
         "o": pbr_material("Ember", "#7d8494", roughness=0.85),
         "t": pbr_material("Moss", "#4f6b7a", roughness=0.9),
         "w": pbr_material("Brick", "#4f6b7a", roughness=0.9),
-        "g": pbr_material("Gem", "#1b522c", roughness=0.2),
+                "g": pbr_material("Gem", "#1aff5a", roughness=0.05, emission="#00e04a", strength=1.2),
         "s": pbr_material("Stone", "#64748b", roughness=0.8),
     })
 

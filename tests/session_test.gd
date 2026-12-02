@@ -22,8 +22,8 @@ func test_the_dragon_starts_on_open_floor_inside_a_wall() -> void:
 ## A started session on a 10x10 board whose gem sits right where the head goes next.
 func _session_with_gem_ahead() -> Session:
 	var session := Session.new(Vector2i(10, 10))
-	session.gem = Vector2i(6, 5)
 	session.turn(Vector2i.RIGHT)
+	session.gem = session.dragon.body[0] + session.dragon.heading
 	return session
 
 
@@ -109,33 +109,37 @@ func test_chasing_the_tail_into_the_cell_it_leaves_is_safe() -> void:
 	assert_eq(session.dragon.body[0], Vector2i(4, 5))
 
 
-func test_wall_collision() -> void:
-	var session := Session.new(Vector2i(10, 10))
-	session.gem = Vector2i(1, 1)
-	session.turn(Vector2i.RIGHT)
+# --- Levels ---
 
-	for i in 4:
+
+## Feeds the dragon `count` gems in a row, each placed right in front of its head.
+func _eat_gems(session: Session, count: int) -> void:
+	for i in count:
+		session.gem = session.dragon.body[0] + session.dragon.heading
 		session.tick()
 
-	assert_true(session.game_over)
+
+func test_enough_gems_moves_to_the_next_level() -> void:
+	var session := Session.new(Vector2i(40, 40))  # big enough to go straight for 10 cells
+	session.turn(Vector2i.RIGHT)
+	_eat_gems(session, Session.GEMS_PER_LEVEL)
+	assert_eq(session.level, 2)
+	assert_eq(session.score, Session.GEMS_PER_LEVEL)
+	assert_eq(session.gems_this_level, 0)
 
 
-func test_self_collision() -> void:
-	var session := Session.new(Vector2i(10, 10))
-	session.dragon.body = [
-		Vector2i(5, 5), Vector2i(4, 5), Vector2i(4, 6), Vector2i(5, 6), Vector2i(6, 6)
-	]
-	session.gem = Vector2i(1, 1)
-	session.turn(Vector2i.DOWN)
-	session.tick()
-	assert_true(session.game_over)
+func test_a_new_level_resets_the_dragon_and_waits() -> void:
+	var session := Session.new(Vector2i(40, 40))
+	var start := session.dragon.body[0]
+	session.turn(Vector2i.RIGHT)
+	_eat_gems(session, Session.GEMS_PER_LEVEL)
+	assert_eq(session.dragon.body[0], start)
+	assert_true(not session.started)
 
 
-func test_moving_into_leaving_tail_is_safe() -> void:
-	var session := Session.new(Vector2i(10, 10))
-	session.dragon.body = [Vector2i(5, 5), Vector2i(4, 5), Vector2i(4, 6), Vector2i(5, 6)]
-	session.gem = Vector2i(1, 1)
-	session.turn(Vector2i.DOWN)
-	session.tick()
-	assert_true(not session.game_over)
-	assert_eq(session.dragon.body[0], Vector2i(5, 6))
+func test_each_level_ticks_faster() -> void:
+	var session := Session.new(Vector2i(40, 40))
+	var first := session.tick_seconds()
+	session.turn(Vector2i.RIGHT)
+	_eat_gems(session, Session.GEMS_PER_LEVEL)
+	assert_true(session.tick_seconds() < first)
