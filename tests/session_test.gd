@@ -22,8 +22,8 @@ func test_the_dragon_starts_on_open_floor_inside_a_wall() -> void:
 ## A started session on a 10x10 board whose gem sits right where the head goes next.
 func _session_with_gem_ahead() -> Session:
 	var session := Session.new(Vector2i(10, 10))
+	session.gem = Vector2i(6, 5)
 	session.turn(Vector2i.RIGHT)
-	session.gem = session.dragon.body[0] + session.dragon.heading
 	return session
 
 
@@ -107,3 +107,35 @@ func test_chasing_the_tail_into_the_cell_it_leaves_is_safe() -> void:
 	session.tick()
 	assert_true(not session.game_over)
 	assert_eq(session.dragon.body[0], Vector2i(4, 5))
+
+
+func test_wall_collision() -> void:
+	var session := Session.new(Vector2i(10, 10))
+	session.gem = Vector2i(1, 1)
+	session.turn(Vector2i.RIGHT)
+
+	for i in 4:
+		session.tick()
+
+	assert_true(session.game_over)
+
+
+func test_self_collision() -> void:
+	var session := Session.new(Vector2i(10, 10))
+	session.dragon.body = [
+		Vector2i(5, 5), Vector2i(4, 5), Vector2i(4, 6), Vector2i(5, 6), Vector2i(6, 6)
+	]
+	session.gem = Vector2i(1, 1)
+	session.turn(Vector2i.DOWN)
+	session.tick()
+	assert_true(session.game_over)
+
+
+func test_moving_into_leaving_tail_is_safe() -> void:
+	var session := Session.new(Vector2i(10, 10))
+	session.dragon.body = [Vector2i(5, 5), Vector2i(4, 5), Vector2i(4, 6), Vector2i(5, 6)]
+	session.gem = Vector2i(1, 1)
+	session.turn(Vector2i.DOWN)
+	session.tick()
+	assert_true(not session.game_over)
+	assert_eq(session.dragon.body[0], Vector2i(5, 6))

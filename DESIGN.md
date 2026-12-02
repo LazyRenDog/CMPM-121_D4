@@ -5,7 +5,7 @@ to learn where your project is headed. Replace each _italic prompt_.
 
 ## Target
 
-A dragon that gems in its own lair, each gems it eats grows in size. Playing this should give off the feeling of cozyness and relaxation.
+Our game is about a purple dragon collecting magical gems inside its own lair. Every time the dragon collects a gem, it grows by one body segment and gains one point. We want the game to have a cozy and relaxing atmosphere while still challenging the player to avoid walls and their own body.
 
 The code uses 48×48 in app/main.gd
 
@@ -15,8 +15,8 @@ Two items from two different groups (see the D4 guide's "The menu" tab).
 
 | Item | Group | Done when (in your words) |
 | --- | --- | --- |
-| _item_ | _group_ | _what you will be able to show_ |
-| _item_ | _group_ | _what you will be able to show_ |
+| Levels in text files | Language | We have three playable levels loaded from text files. Tests confirm that each level loads correctly and has a clear starting position. Adding another level does not require changing the code. |
+| Sound as code | Content | We generate three sound effects using a script. Sounds play when the dragon starts, collects a gem, and crashes through signals from the core. |
 
 ## Words we use
 
@@ -30,6 +30,8 @@ Two items from two different groups (see the D4 guide's "The menu" tab).
 | seeded RNG | a random generator started from a fixed number, so tests get the same gem spots every time | `Session.rng` |
 | free cell | a cell that isn't solid and isn't part of the dragon; gems only spawn here | `Session.free_cells()` |
 | HUD | on-screen text that doesn't move with the camera | `_build_hud()` in `app/main.gd` |
+| game over | The state reached after a collision | Session.game_over |
+| tick | One step of the game rules | Session.tick() |
 
 ## Where things live
 
@@ -42,13 +44,32 @@ tick, and the Session never calls the app.
 
 ## Adding a tile kind
 
-_The steps a teammate would follow, naming your actual files._
+1. Add the new tile name to TILES in core/board.gd.
+2. Decide whether the tile is solid or not.
+3. Create a builder function in tools/build_art.py.
+4. Register the builder in the TILES dictionary.
+5. Run deno task art to generate the updated models.
+6. Run deno task kit to inspect the new model.
+7. Run deno task ci to check for errors.
 
 ## Patterns, and what they bought us
 
-_Each pattern you used on purpose, where it is, and what it made easier (or harder).
-Where a SOLID principle explains why it helped (for example, open/closed: a new tile
-kind or powerup is added, not edited in), say which one._
+- Command: The dragon stores turns in a queue and applies them
+  one at a time. This prevents problems when players press
+  multiple keys quickly.
+
+- Flyweight: Dragon segments share the same meshes instead of
+  creating separate models for every segment.
+
+- Type Object: Tile properties are stored in a dictionary.
+  This makes adding new tile types easier.
+
+- Single Responsibility: We separated the game rules from the
+  visuals so we can change the gameplay without changing how
+  everything is displayed.
+
+- Open/Closed Principle: New tile types can be added without
+  rewriting the existing collision rules.
 
 ## One idea we carried over
 
@@ -56,10 +77,9 @@ _Pick one idea you used earlier this quarter in TypeScript (for example a Comman
 a core kept apart from the framework, data-driven content, or a boundary gate) and
 describe its transfer at three levels:_
 
-- _**The problem:** what goes wrong without it, in any engine or language._
-- _**The practice:** what we do about it, the same here as in our TypeScript Demos._
-- _**The mechanism:** how Godot, GDScript, or Blender does it, and what changed from
-  TypeScript (what got easier, what got harder, what we had to give up)._
+- _**The problem:** When game rules and graphics are mixed together, testing and debugging become more difficult._
+- _**The practice:** We keep the game rules separate from the code that displays the game, just like in our TypeScript projects._
+- _**The mechanism:** In Godot, we use RefCounted classes for the core rules and Node3D for the visual side. This lets us test the rules without opening the game window_
 
 ## Sources we relied on
 
@@ -68,4 +88,4 @@ versions we run (Godot 4.7, Blender 5.2). Add a row when a decision depends on o
 
 | Claim | Source (link) | How we checked it |
 | --- | --- | --- |
-| _what the tool does_ | _manual page or source file_ | _what we ran or looked at_ |
+| glTF supports emissive materials, including emission strength through an extension. | [Blender 5.2 glTF Manual](https://docs.blender.org/manual/en/5.2 addons/scene_gltf2.html#emissive) | We ran deno task art and deno task kit and saw the dragon's glowing cyan eyes in Godot. |

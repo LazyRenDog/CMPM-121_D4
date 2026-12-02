@@ -33,9 +33,14 @@ func _ready() -> void:
 
 ## Input arrives as events, so even a tap shorter than one frame is never missed.
 func _unhandled_input(event: InputEvent) -> void:
+	if session.game_over:
+		if event.is_action_pressed("ui_accept"):
+			_restart()
+		return
+
 	for action in DIRECTIONS:
 		if event.is_action_pressed(action):
-			session.dragon.turn(DIRECTIONS[action])
+			session.turn(DIRECTIONS[action])
 
 
 func _process(delta: float) -> void:
@@ -94,8 +99,20 @@ func _draw_dragon() -> void:
 func _draw_gem() -> void:
 	gem.visible = session.gem != Session.NO_GEM
 	gem.position = _center(session.gem) + Vector3(0, 0.15, 0)
-	score_label.text = "Gems: %d" % session.score
+	if session.game_over:
+		score_label.text = "Game Over! Gems: %d\nPress Enter to restart" % session.score
+	elif not session.started:
+		score_label.text = "Press an arrow key to start"
+	else:
+		score_label.text = "Gems: %d" % session.score
 
 
 func _center(cell: Vector2i) -> Vector3:
 	return Vector3(cell.x + 0.5, 0, cell.y + 0.5)
+
+
+func _restart() -> void:
+	session = Session.new(GRID)
+	_clock = 0.0
+	_draw_dragon()
+	_draw_gem()

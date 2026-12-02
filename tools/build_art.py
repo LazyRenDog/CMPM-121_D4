@@ -96,6 +96,7 @@ def make_materials():
         "t": pbr_material("Moss", "#4f6b7a", roughness=0.9),
         "w": pbr_material("Brick", "#4f6b7a", roughness=0.9),
         "g": pbr_material("Gem", "#1b522c", roughness=0.2),
+        "s": pbr_material("Stone", "#64748b", roughness=0.8),
     })
 
 
@@ -199,12 +200,10 @@ def build_gem(bm):
         .gg.
         ....
         """, """
-        ....
         .gg.
         gggg
         gggg
-        gggg
-        ....
+        .gg.
         """, """
         ....
         .gg.

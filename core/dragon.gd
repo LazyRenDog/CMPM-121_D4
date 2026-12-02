@@ -27,17 +27,21 @@ func turn(direction: Vector2i) -> void:
 		return
 	_turns.append(direction)
 
+
 ## Queue body segments to be added over the next ticks.
-fucn grow(amount := 1) -> void:
+func grow(amount := 1) -> void:
 	_pending_growth += amount
+
 
 ## True if the tail will stay in place on the next tick
 func will_grow() -> bool:
 	return _pending_growth > 0
 
+
 ## The heading that will be used on the next tick
 func next_heading() -> Vector2i:
 	return heading if _turns.is_empty() else _turns[0]
+
 
 ## The cell the head will enter on the next tick
 func next_head() -> Vector2i:
@@ -50,7 +54,7 @@ func tick() -> void:
 	if not _turns.is_empty():
 		heading = _turns.pop_front()
 	body.push_front(body[0] + heading)
-	if _pending_growth > 0 :
+	if _pending_growth > 0:
 		_pending_growth -= 1
 	else:
 		body.pop_back()
