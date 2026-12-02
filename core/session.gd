@@ -31,13 +31,23 @@ func turn(direction: Vector2i) -> void:
 	dragon.turn(direction)
 
 
-func _init(grid_size: Vector2i, rng_seed: int = 0, growth_amount: int = GROWTH_PER_GEM) -> void:
+func _init(
+	grid_size: Vector2i,
+	rng_seed: int = 0,
+	growth_amount: int = GROWTH_PER_GEM,
+	level_board: Board = null
+) -> void:
 	_grid_size = grid_size
 	growth_per_gem = growth_amount
 	_rng.seed = rng_seed
 
-	board = Board.bordered(grid_size)
-	dragon = Dragon.new(grid_size)
+	if level_board != null:
+		board = level_board
+		_grid_size = board.size
+	else:
+		board = Board.bordered(grid_size)
+
+	dragon = Dragon.new(_grid_size)
 	_spawn_gem()
 
 

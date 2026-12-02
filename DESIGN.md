@@ -89,3 +89,27 @@ versions we run (Godot 4.7, Blender 5.2). Add a row when a decision depends on o
 | Claim | Source (link) | How we checked it |
 | --- | --- | --- |
 | glTF supports emissive materials, including emission strength through an extension. | [Blender 5.2 glTF Manual](https://docs.blender.org/manual/en/5.2 addons/scene_gltf2.html#emissive) | We ran deno task art and deno task kit and saw the dragon's glowing cyan eyes in Godot. |
+
+
+## Levels in Text Files
+
+Our game uses text files to create different levels.
+Each level is a 48 x 48 grid.
+
+- `.` represents a floor.
+- `#` represents a wall.
+
+The Level class in core/level.gd reads the text files
+and converts them into a Board.
+
+The Session uses the loaded board for the game rules,
+while main.gd displays the board.
+
+Players can press N to switch between levels and
+Enter to restart the current level after a crash.
+
+New levels can be added to the levels folder without
+changing the game code.
+
+The tests in tests/level_test.gd check that every
+level loads and that the dragon starts on open floor.
