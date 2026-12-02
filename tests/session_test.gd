@@ -143,3 +143,69 @@ func test_each_level_ticks_faster() -> void:
 	session.turn(Vector2i.RIGHT)
 	_eat_gems(session, Session.GEMS_PER_LEVEL)
 	assert_true(session.tick_seconds() < first)
+
+
+# --- Spike orbs ---
+
+
+func test_a_spike_orb_appears_after_enough_gems() -> void:
+	var session := Session.new(Vector2i(40, 40))
+	session.turn(Vector2i.RIGHT)
+	_eat_gems(session, Session.HAZARD_EVERY_GEMS)
+	assert_eq(session.hazards.size(), 1)
+
+
+func test_spike_orbs_spawn_away_from_the_head_and_off_the_body() -> void:
+	for rng_seed in 20:
+		var session := Session.new(Vector2i(40, 40), rng_seed)
+		session.turn(Vector2i.RIGHT)
+		_eat_gems(session, Session.HAZARD_EVERY_GEMS)
+		var head := session.dragon.body[0]
+		for cell in session.hazards:
+			var distance := absi(cell.x - head.x) + absi(cell.y - head.y)
+			assert_true(distance >= Session.HAZARD_SAFE_DISTANCE)
+			assert_true(not session.dragon.body.has(cell))
+			assert_true(cell != session.gem)
+
+
+func test_a_spike_orb_costs_one_length_early_on() -> void:
+	var session := Session.new(Vector2i(10, 10))
+	session.gem = Vector2i(8, 8)  # out of the way
+	session.turn(Vector2i.RIGHT)
+	var start_length := session.dragon.body.size()
+	session.hazards[Vector2i(6, 5)] = 50
+	session.tick()
+	assert_eq(session.dragon.body.size(), start_length - 1)
+	assert_true(session.hurt)
+	assert_true(not session.game_over)
+
+
+func test_a_spike_orb_costs_two_lengths_later() -> void:
+	var session := Session.new(Vector2i(10, 10))
+	session.level = 3
+	session.gem = Vector2i(8, 8)
+	session.turn(Vector2i.RIGHT)
+	var start_length := session.dragon.body.size()
+	session.hazards[Vector2i(6, 5)] = 50
+	session.tick()
+	assert_eq(session.dragon.body.size(), start_length - 2)
+
+
+func test_a_spike_orb_at_the_smallest_size_ends_the_run() -> void:
+	var session := Session.new(Vector2i(10, 10))
+	session.gem = Vector2i(8, 8)
+	session.dragon.body.assign([Vector2i(5, 5), Vector2i(4, 5)])
+	session.turn(Vector2i.RIGHT)
+	session.hazards[Vector2i(6, 5)] = 50
+	session.tick()
+	assert_true(session.game_over)
+
+
+func test_spike_orbs_vanish_after_a_while() -> void:
+	var session := Session.new(Vector2i(10, 10))
+	session.gem = Vector2i(8, 8)
+	session.turn(Vector2i.RIGHT)
+	session.hazards[Vector2i(2, 8)] = 2
+	session.tick()
+	session.tick()
+	assert_true(session.hazards.is_empty())

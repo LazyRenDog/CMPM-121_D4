@@ -95,8 +95,9 @@ def make_materials():
         "o": pbr_material("Ember", "#7d8494", roughness=0.85),
         "t": pbr_material("Moss", "#4f6b7a", roughness=0.9),
         "w": pbr_material("Brick", "#4f6b7a", roughness=0.9),
-                "g": pbr_material("Gem", "#1aff5a", roughness=0.05, emission="#00e04a", strength=1.2),
         "s": pbr_material("Stone", "#64748b", roughness=0.8),
+        "g": pbr_material("Gem", "#1aff5a", roughness=0.05, emission="#00e04a", strength=1.2),
+        "x": pbr_material("Spike", "#c0263a", metallic=0.6, roughness=0.3, emission="#ff2040", strength=1.5),
     })
 
 
@@ -192,6 +193,7 @@ def build_wall(bm):
         wwww
         """] * 3)
 
+
 def build_gem(bm):
     """A gem for the dragon to collect."""
     voxels(bm, ["""
@@ -212,6 +214,26 @@ def build_gem(bm):
         """])
 
 
+def build_spikes(bm):
+    """A round core with spikes poking out of the corners."""
+    voxels(bm, ["""
+        ....
+        .xx.
+        .xx.
+        ....
+        """, """
+        x..x
+        .xx.
+        .xx.
+        x..x
+        """, """
+        ....
+        .xx.
+        .xx.
+        ....
+        """])
+
+
 PIECES = {  # the dragon kit; the game finds each mesh by these names
     "head": build_head,
     "straight": build_straight,
@@ -221,7 +243,10 @@ PIECES = {  # the dragon kit; the game finds each mesh by these names
 TILES = {  # one entry per kind in core/board.gd's TILES; a new kind is one builder and one line
     "floor": build_floor,
     "wall": build_wall,
+}
+ITEMS = {  # things that sit on a cell: the gem the dragon eats, and spike orbs
     "gem": build_gem,
+    "spikes": build_spikes,
 }
 
 
@@ -258,7 +283,7 @@ def lay_out_kit(scene):
     """One row per registry, so a GLB viewer shows a tidy catalog instead of every piece
     stacked on the origin. Each mesh is still modeled around its own cell's center."""
     spacing = 1.5
-    for row, registry in enumerate([PIECES, TILES]):
+    for row, registry in enumerate([PIECES, TILES, ITEMS]):
         for column, (name, build) in enumerate(registry.items()):
             make_object(scene, name, build, location=(column * spacing, -row * spacing, 0))
 

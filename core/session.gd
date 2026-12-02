@@ -10,11 +10,23 @@ const GROWTH_PER_GEM := 1
 const NO_GEM := Vector2i(-1, -1)
 ## Gems to eat before moving to the next level.
 const GEMS_PER_LEVEL := 10
+## A spike orb appears each time this many gems have been eaten in a level.
+const HAZARD_EVERY_GEMS := 3
+## How many ticks a spike orb stays before it vanishes.
+const HAZARD_TICKS := 100
+## Orbs never appear closer than this to the head (counted in steps).
+const HAZARD_SAFE_DISTANCE := 4
+## Orbs prefer cells within this many steps of the head, so they matter.
+const HAZARD_NEAR_DISTANCE := 12
+## Head and tail: the smallest the dragon can be. A hit at this size ends the run.
+const MIN_LENGTH := 2
 
 var board: Board
 var dragon: Dragon
 ## The cell the gem sits on.
 var gem: Vector2i = NO_GEM
+## Spike orbs: cell -> ticks left before it vanishes.
+var hazards: Dictionary[Vector2i, int] = {}
 ## Gems eaten this run.
 var score: int = 0
 var game_over: bool = false
@@ -25,9 +37,11 @@ var level: int = 1
 var gems_this_level: int = 0
 ## True only on the tick a level was finished; the app reads it to play the transition.
 var leveled_up: bool = false
+## True only on the tick the dragon hit a spike orb; the app reads it to play an effect.
+var hurt: bool = false
 
 var _grid_size: Vector2i
-## Seeded so tests get the same "random" gem placement every time.
+## Seeded so tests get the same "random" placement every time.
 var _rng := RandomNumberGenerator.new()
 ## Cells still to grow; one per tick, by keeping the cell the tail just left.
 var _pending_growth := 0
@@ -55,6 +69,7 @@ func tick() -> void:
 	if game_over or not started:
 		return
 	leveled_up = false
+	hurt = false
 	var old_tail: Vector2i = dragon.body[-1]
 	dragon.tick()
 	var head: Vector2i = dragon.body[0]
@@ -67,6 +82,14 @@ func tick() -> void:
 	if dragon.body.slice(1).has(head):
 		game_over = true
 		return
+	# A spike orb costs length; at the smallest size it ends the run.
+	if hazards.has(head):
+		hazards.erase(head)
+		if dragon.body.size() <= MIN_LENGTH:
+			game_over = true
+			return
+		_shrink(hazard_damage())
+		hurt = true
 
 	if head == gem:
 		score += 1
@@ -77,7 +100,10 @@ func tick() -> void:
 		_pending_growth -= 1
 	if head == gem:
 		_spawn_gem()  # after growing, so the new gem avoids the new tail too
+		if gems_this_level % HAZARD_EVERY_GEMS == 0:
+			_spawn_hazard()
 
+	_age_hazards()
 	if gems_this_level >= GEMS_PER_LEVEL:
 		_next_level()
 
@@ -87,14 +113,25 @@ func tick_seconds() -> float:
 	return maxf(0.05, 0.1 * pow(0.85, level - 1))
 
 
-## Every cell that is not solid and not part of the dragon.
+## Length lost per spike orb: 1 early on, 2 from level 3.
+func hazard_damage() -> int:
+	return 1 if level < 3 else 2
+
+
+## A longer dragon faces more orbs at once: 1, plus 1 per 6 cells of length, up to 5.
+func max_hazards() -> int:
+	return clampi(1 + int(dragon.body.size() / 6.0), 1, 5)
+
+
+## Every cell that is not solid, not part of the dragon, and not a spike orb.
 func free_cells() -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []
 	for y in range(_grid_size.y):
 		for x in range(_grid_size.x):
 			var cell := Vector2i(x, y)
-			if not board.is_solid(cell) and not dragon.body.has(cell):
-				cells.append(cell)
+			if board.is_solid(cell) or dragon.body.has(cell) or hazards.has(cell):
+				continue
+			cells.append(cell)
 	return cells
 
 
@@ -104,6 +141,7 @@ func _next_level() -> void:
 	gems_this_level = 0
 	leveled_up = true
 	_pending_growth = 0
+	hazards.clear()
 	dragon = Dragon.new(_grid_size)
 	started = false
 	_spawn_gem()
@@ -116,3 +154,49 @@ func _spawn_gem() -> void:
 		gem = NO_GEM
 		return
 	gem = cells[_rng.randi_range(0, cells.size() - 1)]
+
+
+## Place a spike orb where it is fair but in the way: away from the head, off its
+## straight path, not touching the gem, and near the head when there is room.
+func _spawn_hazard() -> void:
+	if hazards.size() >= max_hazards():
+		return
+	var head: Vector2i = dragon.body[0]
+	var path := {}
+	var ahead := head
+	for i in 8:
+		ahead += dragon.heading
+		path[ahead] = true
+
+	var near: Array[Vector2i] = []
+	var far: Array[Vector2i] = []
+	for cell in free_cells():
+		var distance := absi(cell.x - head.x) + absi(cell.y - head.y)
+		var by_gem := absi(cell.x - gem.x) + absi(cell.y - gem.y) <= 1
+		if distance < HAZARD_SAFE_DISTANCE or path.has(cell) or by_gem:
+			continue
+		if distance <= HAZARD_NEAR_DISTANCE:
+			near.append(cell)
+		else:
+			far.append(cell)
+
+	var pool := near if not near.is_empty() else far
+	if pool.is_empty():
+		return
+	hazards[pool[_rng.randi_range(0, pool.size() - 1)]] = HAZARD_TICKS
+
+
+## Each orb loses a tick; orbs that run out vanish.
+func _age_hazards() -> void:
+	for cell in hazards.keys():
+		hazards[cell] -= 1
+		if hazards[cell] <= 0:
+			hazards.erase(cell)
+
+
+## Lose up to `amount` cells from the tail, never below MIN_LENGTH.
+func _shrink(amount: int) -> void:
+	_pending_growth = 0
+	for i in amount:
+		if dragon.body.size() > MIN_LENGTH:
+			dragon.body.pop_back()

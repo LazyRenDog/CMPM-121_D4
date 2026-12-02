@@ -3,7 +3,6 @@
 extends Node3D
 
 const GRID := Vector2i(48, 48)  # your call: bigger grids make the dragon feel finer
-const TICK_SECONDS := 0.1
 const CAMERA_OFFSET := Vector3(0, 11, 7.5)  # above and behind the head
 const DIRECTIONS := {
 	"ui_up": Vector2i.UP,
@@ -13,14 +12,19 @@ const DIRECTIONS := {
 }
 const GEM_GLOW := Color(0.1, 1.0, 0.3)  # saturated green: aura, light, and sparkles
 const GEM_CENTER_Y := 0.375  # the gem model is 3 voxels tall; this is its middle
+const TRANSITION_SECONDS := 1.5  # fade-in from black between levels
+const CRASH_COLOR := Color(1.0, 0.6, 0.2, 0.5)  # warm amber
+const HURT_COLOR := Color(1.0, 0.15, 0.2, 0.35)  # red, for a spike orb hit
 
 var session := Session.new(GRID, randi())
 var meshes := {}  # kit piece name -> Mesh, shared by everything that shows it (Flyweight)
 var segments: Array[MeshInstance3D] = []
+var hazard_nodes: Array[MeshInstance3D] = []
 var camera := Camera3D.new()
 var score_label := Label.new()
 var message_label := Label.new()
 var flash := ColorRect.new()
+var fade := ColorRect.new()
 
 var gem_root := Node3D.new()  # sits on the gem's cell; everything below moves with it
 var gem := MeshInstance3D.new()
@@ -31,6 +35,7 @@ var sparkle := CPUParticles3D.new()
 var _clock := 0.0
 var _time := 0.0
 var _shake := 0.0
+var _transition := 0.0  # counts down while a new level fades in
 var _shown_game_over := false
 var _appear := 1.0  # 0 -> 1 as a new gem pops in
 var _last_score := 0
@@ -43,12 +48,13 @@ func _ready() -> void:
 	_build_hud()
 	_build_gem()
 	_build_sparkle()
-	_draw_dragon()
-	_draw_gem()
+	_redraw()
 
 
 ## Input arrives as events, so even a tap shorter than one frame is never missed.
 func _unhandled_input(event: InputEvent) -> void:
+	if _transition > 0.0:  # no input while a new level fades in
+		return
 	if session.game_over:
 		if event.is_action_pressed("ui_accept"):  # Enter or Space
 			_restart()
@@ -61,12 +67,15 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	_clock += delta
-	while _clock >= TICK_SECONDS:
-		_clock -= TICK_SECONDS
+	while _clock >= session.tick_seconds():
+		_clock -= session.tick_seconds()
 		session.tick()
-		_draw_dragon()
-		_draw_gem()
-	_animate_gem(delta)
+		if session.leveled_up:
+			_transition = TRANSITION_SECONDS
+		_redraw()
+	_animate(delta)
+	_transition = move_toward(_transition, 0.0, delta)
+	fade.color.a = _transition / TRANSITION_SECONDS
 	flash.color.a = move_toward(flash.color.a, 0.0, delta)
 	_shake = move_toward(_shake, 0.0, delta)
 	_follow(delta)
@@ -79,13 +88,18 @@ func _build_stage() -> void:
 	camera.position = _center(session.dragon.body[0]) + CAMERA_OFFSET
 
 
-## Score, messages, and the crash flash sit on a CanvasLayer, fixed on screen.
+## Score, messages, the level fade, and the flash sit on a CanvasLayer, fixed on screen.
 func _build_hud() -> void:
 	var hud := CanvasLayer.new()
 	add_child(hud)
 
+	fade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	fade.color = Color(0.02, 0.01, 0.03, 0.0)  # near-black, invisible until a level ends
+	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(fade)
+
 	flash.set_anchors_preset(Control.PRESET_FULL_RECT)
-	flash.color = Color(1.0, 0.6, 0.2, 0.0)  # warm amber, invisible until a crash
+	flash.color = Color(CRASH_COLOR, 0.0)  # invisible until a crash or a hit
 	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(flash)
 
@@ -150,15 +164,15 @@ func _build_sparkle() -> void:
 	dot.material = dot_material
 	sparkle.mesh = dot
 
-	var fade := Gradient.new()  # pale green, then gem green, then gone
-	fade.set_color(0, Color(0.6, 1.0, 0.7))
-	fade.set_color(1, Color(GEM_GLOW, 0.0))
-	sparkle.color_ramp = fade
+	var ramp := Gradient.new()  # pale green, then gem green, then gone
+	ramp.set_color(0, Color(0.6, 1.0, 0.7))
+	ramp.set_color(1, Color(GEM_GLOW, 0.0))
+	sparkle.color_ramp = ramp
 	add_child(sparkle)
 
 
-## Idle: bob, spin, and a gentle pulse in the halo and light. Pop-in after a collect.
-func _animate_gem(delta: float) -> void:
+## Every frame: the gem bobs, spins, and pulses; spike orbs spin; a new gem pops in.
+func _animate(delta: float) -> void:
 	_time += delta
 	var bob := sin(_time * 2.0) * 0.08
 	var pulse := 0.5 + 0.5 * sin(_time * 3.0)
@@ -169,6 +183,8 @@ func _animate_gem(delta: float) -> void:
 	gem_light.light_energy = 0.4 + 0.6 * pulse
 	_appear = move_toward(_appear, 1.0, delta * 4.0)
 	gem_root.scale = Vector3.ONE * _appear
+	for node in hazard_nodes:
+		node.rotation.y -= 2.0 * delta
 
 
 ## Ease toward the head each frame, so the camera glides while the dragon steps.
@@ -178,6 +194,13 @@ func _follow(delta: float) -> void:
 	camera.look_at(camera.position - CAMERA_OFFSET)
 	camera.h_offset = randf_range(-1, 1) * _shake  # crash shake
 	camera.v_offset = randf_range(-1, 1) * _shake
+
+
+func _redraw() -> void:
+	_draw_dragon()
+	_draw_gem()
+	_draw_hazards()
+	_draw_messages()
 
 
 func _draw_dragon() -> void:
@@ -198,8 +221,8 @@ func _draw_dragon() -> void:
 		segment.rotation.y = placed[i][1] * PI / 2
 
 
-## Shows the gem, the score, and the start or end message. Reads the Session; no rules.
-## A higher score than last time means a gem was eaten, so the sparkle plays there.
+## Shows the gem and the score. A higher score than last time means a gem was eaten,
+## so the sparkle plays where it was. Reads the Session; no rules.
 func _draw_gem() -> void:
 	if session.score > _last_score and _last_gem != Session.NO_GEM:
 		_play_collect(_last_gem)
@@ -208,18 +231,46 @@ func _draw_gem() -> void:
 
 	gem_root.visible = session.gem != Session.NO_GEM
 	gem_root.position = _center(session.gem)
-	score_label.text = "Gems: %d" % session.score
+	score_label.text = "Gems: %d    Level %d" % [session.score, session.level]
 
+
+## Spike orbs where the Session keeps them; they blink in their last 2 seconds.
+## A hit flashes the screen red and shakes the camera. Reads the Session; no rules.
+func _draw_hazards() -> void:
+	var cells := session.hazards.keys()
+	while hazard_nodes.size() < cells.size():
+		var node := MeshInstance3D.new()
+		node.mesh = meshes["spikes"]
+		add_child(node)
+		hazard_nodes.append(node)
+	for i in hazard_nodes.size():
+		var node := hazard_nodes[i]
+		node.visible = i < cells.size()
+		if not node.visible:
+			continue
+		var cell: Vector2i = cells[i]
+		var ticks_left: int = session.hazards[cell]
+		node.position = _center(cell)
+		node.visible = ticks_left > 20 or int(ticks_left / 2.0) % 2 == 0
+	if session.hurt:
+		flash.color = HURT_COLOR
+		_shake = 0.25
+
+
+## The start hint, the level card, and the end screen with a one-time crash effect.
+func _draw_messages() -> void:
 	if session.game_over:
 		message_label.text = (
 			"The dragon curls up for a nap.\nGems: %d\nPress Enter to play again" % session.score
 		)
 		if not _shown_game_over:  # the crash effect, once per run
 			_shown_game_over = true
-			flash.color.a = 0.5
+			flash.color = CRASH_COLOR
 			_shake = 0.4
+	elif _transition > 0.0:
+		message_label.text = "Level %d\nThe lair grows deeper" % session.level
 	elif not session.started:
-		message_label.text = "Press an arrow key to wake the dragon"
+		message_label.text = "Level %d\nPress an arrow key to wake the dragon" % session.level
 	else:
 		message_label.text = ""
 
@@ -235,10 +286,10 @@ func _center(cell: Vector2i) -> Vector3:
 	return Vector3(cell.x + 0.5, 0, cell.y + 0.5)
 
 
-## A fresh run; a new seed so the first gem is not always in the same spot.
+## A fresh run from level 1; a new seed so the first gem is not always in the same spot.
 func _restart() -> void:
 	session = Session.new(GRID, randi())
 	_shown_game_over = false
+	_transition = 0.0
 	_clock = 0.0
-	_draw_dragon()
-	_draw_gem()
+	_redraw()
