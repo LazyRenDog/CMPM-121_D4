@@ -27,11 +27,10 @@ func turn(direction: Vector2i) -> void:
 	_turns.append(direction)
 
 
-## Advance one cell, taking the next queued turn first. Wrapping around the grid is a
-## placeholder: once Session ends the run at solid tiles, the dragon never reaches an edge.
+## Advance one cell, taking the next queued turn first. No wrapping: the board's
+## border walls stop the dragon, and Session decides what happens when it hits one.
 func tick() -> void:
 	if not _turns.is_empty():
 		heading = _turns.pop_front()
-	var head := body[0] + heading
-	body.push_front(Vector2i(posmod(head.x, size.x), posmod(head.y, size.y)))
+	body.push_front(body[0] + heading)
 	body.pop_back()

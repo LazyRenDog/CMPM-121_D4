@@ -16,13 +16,19 @@ var session := Session.new(GRID)
 var meshes := {}  # kit piece name -> Mesh, shared by everything that shows it (Flyweight)
 var segments: Array[MeshInstance3D] = []
 var camera := Camera3D.new()
+var gem := MeshInstance3D.new()
+var score_label := Label.new()
 var _clock := 0.0
 
 
 func _ready() -> void:
 	meshes = Stage.load_kit()
 	_build_stage()
+	_build_hud()
+	gem.mesh = meshes["gem"]
+	add_child(gem)
 	_draw_dragon()
+	_draw_gem()
 
 
 ## Input arrives as events, so even a tap shorter than one frame is never missed.
@@ -38,6 +44,8 @@ func _process(delta: float) -> void:
 		_clock -= TICK_SECONDS
 		session.tick()
 		_draw_dragon()
+		_draw_gem()
+	gem.rotation.y += 1.5 * delta  # a slow spin, just for looks
 	_follow(delta)
 
 
@@ -46,6 +54,15 @@ func _build_stage() -> void:
 	add_child(Stage.new(session.board.tiles, meshes))
 	add_child(camera)
 	camera.position = _center(session.dragon.body[0]) + CAMERA_OFFSET
+
+
+## The score sits on a CanvasLayer, so it stays fixed on screen while the camera moves.
+func _build_hud() -> void:
+	var hud := CanvasLayer.new()
+	add_child(hud)
+	score_label.position = Vector2(16, 12)
+	score_label.add_theme_font_size_override("font_size", 28)
+	hud.add_child(score_label)
 
 
 ## Ease toward the head each frame, so the camera glides while the dragon steps.
@@ -71,6 +88,13 @@ func _draw_dragon() -> void:
 		segment.mesh = meshes[Kit.Piece.keys()[placed[i][0]].to_lower()]
 		segment.position = _center(cell)
 		segment.rotation.y = placed[i][1] * PI / 2
+
+
+## Shows the gem where the Session put it, and the score it keeps. Draws only; no rules.
+func _draw_gem() -> void:
+	gem.visible = session.gem != Session.NO_GEM
+	gem.position = _center(session.gem) + Vector3(0, 0.15, 0)
+	score_label.text = "Gems: %d" % session.score
 
 
 func _center(cell: Vector2i) -> Vector3:

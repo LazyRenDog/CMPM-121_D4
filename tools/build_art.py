@@ -95,6 +95,7 @@ def make_materials():
         "o": pbr_material("Ember", "#7d8494", roughness=0.85),
         "t": pbr_material("Moss", "#4f6b7a", roughness=0.9),
         "w": pbr_material("Brick", "#4f6b7a", roughness=0.9),
+        "g": pbr_material("Gem", "#1b522c", roughness=0.2),
     })
 
 
@@ -190,6 +191,27 @@ def build_wall(bm):
         wwww
         """] * 3)
 
+def build_gem(bm):
+    """A gem for the dragon to collect."""
+    voxels(bm, ["""
+        ....
+        .gg.
+        .gg.
+        ....
+        """, """
+        ....
+        .gg.
+        gggg
+        gggg
+        gggg
+        ....
+        """, """
+        ....
+        .gg.
+        .gg.
+        ....
+        """])
+
 
 PIECES = {  # the dragon kit; the game finds each mesh by these names
     "head": build_head,
@@ -200,6 +222,7 @@ PIECES = {  # the dragon kit; the game finds each mesh by these names
 TILES = {  # one entry per kind in core/board.gd's TILES; a new kind is one builder and one line
     "floor": build_floor,
     "wall": build_wall,
+    "gem": build_gem,
 }
 
 

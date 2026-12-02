@@ -5,8 +5,7 @@ to learn where your project is headed. Replace each _italic prompt_.
 
 ## Target
 
-_One or two sentences: what is this creature, what does it eat, where does it live,
-and what should playing feel like?_
+A dragon that gems in its own lair, each gems it eats grows in size. Playing this should give off the feeling of cozyness and relaxation.
 
 ## Menu choices
 
@@ -19,22 +18,25 @@ Two items from two different groups (see the D4 guide's "The menu" tab).
 
 ## Words we use
 
-Each word your project uses, what it means, and where it lives in code. A few are
-already here from the starter; keep them accurate as you change things.
-
-| Word | Meaning | In code |
-| --- | --- | --- |
-| cell | one square of the grid | `Vector2i` |
-| session | one run at the game, from the first tick until it ends; owns the board and the dragon | `Session` in `core/session.gd` |
-| tick | one step of the rules; the dragon moves one cell | `Session.tick()`, `Dragon.tick()` |
-| tile kind | what a cell is made of, such as `floor` or `wall` | `Board.TILES`, `TILES` in `tools/build_art.py` |
-| piece | one model in the kit: head, straight, turn, tail | `Kit.Piece`, `PIECES` in `tools/build_art.py` |
-| _word_ | _meaning_ | _where_ |
+| core | the rules and game state; plain GDScript, no nodes, input, or drawing | `core/` |
+| app | draws the game and passes keys to the Session; never decides rules | `app/` |
+| board | the grid of tile kinds; answers whether a cell is solid | `Board` in `core/board.gd` |
+| dragon | the moving body; `body[0]` is the head | `Dragon` in `core/dragon.gd` |
+| kit | the 3D pieces and how they join | `Kit` in `core/kit.gd` |
+| gem | what the dragon eats (our word for "food"); each one grows the body by one cell and adds one to the score | `Session.gem`, `GROWTH_PER_GEM`; model `gem` in `ITEMS` in `tools/build_art.py` |
+| score | gems eaten this run | `Session.score`, shown by `score_label` in `app/main.gd` |
+| seeded RNG | a random generator started from a fixed number, so tests get the same gem spots every time | `Session.rng` |
+| free cell | a cell that isn't solid and isn't part of the dragon; gems only spawn here | `Session.free_cells()` |
+| HUD | on-screen text that doesn't move with the camera | `_build_hud()` in `app/main.gd` |
 
 ## Where things live
 
-_Where do the rules live, where does drawing happen, and how does an event get from
-one to the other in your project?_
+The rules live in `core/`: `Session` owns the `Board` and the `Dragon` and runs each
+tick, so eating, growing, and scoring happen in `Session.tick()`. Drawing happens in
+`app/main.gd`: it keeps the clock, sends arrow keys to `session.dragon.turn()`, calls
+`session.tick()`, then reads the session's state (`dragon.body`, `gem`, `score`) and
+redraws. Events reach the screen by polling: the app reads the Session after every
+tick, and the Session never calls the app.
 
 ## Adding a tile kind
 
