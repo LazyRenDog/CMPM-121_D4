@@ -62,12 +62,14 @@ func _ready() -> void:
 	_build_sounds()
 	_redraw()
 
+
 func _connect_session() -> void:
 	session.run_started.connect(_on_run_started)
 	session.ate.connect(_on_ate)
 	session.crashed.connect(_on_crashed)
 	session.hazard_hit.connect(_on_hazard_hit)
 	session.level_changed.connect(_on_level_changed)
+
 
 func _on_run_started() -> void:
 	_play("start")
@@ -94,6 +96,7 @@ func _on_hazard_hit() -> void:
 func _on_level_changed(_new_level: int) -> void:
 	_transition = TRANSITION_SECONDS
 	_build_stage()  # the new level has a new map
+
 
 ## Input arrives as events, so even a tap shorter than one frame is never missed.
 func _unhandled_input(event: InputEvent) -> void:

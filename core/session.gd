@@ -8,7 +8,7 @@ signal run_started
 signal ate(cell: Vector2i)
 signal crashed(final_score: int)
 signal hazard_hit
-singal level_changed(new_level: int)
+signal level_changed(new_level: int)
 
 ## How many body cells the dragon gains per gem, unless a test asks for another amount.
 const GROWTH_PER_GEM := 1
@@ -126,6 +126,7 @@ func tick() -> void:
 		dragon.body.append(old_tail)  # keep the old tail: the body is one cell longer
 		_pending_growth -= 1
 	if head == gem:
+		var eaten_cell := gem
 		_spawn_gem()  # after growing, so the new gem avoids the new tail too
 		if gems_this_level % HAZARD_EVERY_GEMS == 0:
 			_spawn_hazard()
