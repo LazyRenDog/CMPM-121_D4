@@ -74,13 +74,16 @@ Events reach the screen by polling: one-tick flags such as `ate_gem`, `hurt`, an
 
 - **Command:** the dragon stores turns in a queue (`Dragon._turns`) and applies one
   per tick. This prevents problems when players press two keys quickly.
+- **Observer:** `Session` emits custom signals (`run_started`, `ate`, `crashed`,
+  `hazard_hit`, `level_changed`) without knowing who listens, letting `app/main.gd`
+  trigger sounds, sparkles, screen flashes, camera shake, and stage rebuilds cleanly.
 - **Flyweight:** dragon segments and tiles share the same meshes (`meshes` in
   `app/main.gd`, one MultiMesh per tile kind in `app/stage.gd`) instead of a separate
   model for every copy.
 - **Type Object:** tile properties are data in `Board.TILES`, so adding a tile type
   is a new row, not new code.
-- **Data-driven content:** levels are text files in `levels/`. Adding a level is adding
-  a file, and a test checks every file for a fair start.
+- **Data-driven content:** levels are text files in `levels/`. Adding a level is
+  adding a file, and `tests/level_test.gd` checks every file for a fair start.
 - **Single Responsibility:** game rules are separate from the visuals and from file
   reading, so we can change the gameplay without changing how anything is displayed.
 - **Open/Closed Principle:** new tile types and new levels are added without rewriting
