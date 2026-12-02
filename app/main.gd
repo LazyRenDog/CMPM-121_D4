@@ -51,6 +51,7 @@ var _last_gem := Session.NO_GEM
 func _ready() -> void:
 	maps = _load_maps()
 	session = _new_session()
+	_connect_session()
 	meshes = Stage.load_kit()
 	_build_stage()
 	add_child(camera)
@@ -61,6 +62,38 @@ func _ready() -> void:
 	_build_sounds()
 	_redraw()
 
+func _connect_session() -> void:
+	session.run_started.connect(_on_run_started)
+	session.ate.connect(_on_ate)
+	session.crashed.connect(_on_crashed)
+	session.hazard_hit.connect(_on_hazard_hit)
+	session.level_changed.connect(_on_level_changed)
+
+func _on_run_started() -> void:
+	_play("start")
+	_draw_messages()
+
+
+func _on_ate(cell: Vector2i) -> void:
+	_play("gem")
+	_play_collect(cell)
+
+
+func _on_crashed(_final_score: int) -> void:
+	flash.color = CRASH_COLOR
+	_shake = 0.4
+	_play("crash")
+
+
+func _on_hazard_hit() -> void:
+	flash.color = HURT_COLOR
+	_shake = 0.25
+	_play("crash", 1.8)  # a smaller, higher bonk than a real crash
+
+
+func _on_level_changed(_new_level: int) -> void:
+	_transition = TRANSITION_SECONDS
+	_build_stage()  # the new level has a new map
 
 ## Input arrives as events, so even a tap shorter than one frame is never missed.
 func _unhandled_input(event: InputEvent) -> void:
@@ -81,15 +114,7 @@ func _process(delta: float) -> void:
 	while _clock >= session.tick_seconds():
 		_clock -= session.tick_seconds()
 		session.tick()
-		if session.ate_gem:
-			_play("gem")
-		if session.leveled_up:
-			_transition = TRANSITION_SECONDS
-			_build_stage()  # the new level has a new map
 		_redraw()
-	if session.started and not _was_started:  # the first arrow key woke the dragon
-		_play("start")
-	_was_started = session.started
 	_animate(delta)
 	_transition = move_toward(_transition, 0.0, delta)
 	fade.color.a = _transition / TRANSITION_SECONDS
@@ -277,11 +302,6 @@ func _draw_dragon() -> void:
 ## Shows the gem and the score. A higher score than last time means a gem was eaten,
 ## so the sparkle plays where it was. Reads the Session; no rules.
 func _draw_gem() -> void:
-	if session.score > _last_score and _last_gem != Session.NO_GEM:
-		_play_collect(_last_gem)
-	_last_score = session.score
-	_last_gem = session.gem
-
 	gem_root.visible = session.gem != Session.NO_GEM
 	gem_root.position = _center(session.gem)
 	score_label.text = "Gems: %d    Level %d" % [session.score, session.level]
@@ -305,10 +325,6 @@ func _draw_hazards() -> void:
 		var ticks_left: int = session.hazards[cell]
 		node.position = _center(cell)
 		node.visible = ticks_left > 20 or int(ticks_left / 2.0) % 2 == 0
-	if session.hurt:
-		flash.color = HURT_COLOR
-		_shake = 0.25
-		_play("crash", 1.8)  # a smaller, higher bonk than a real crash
 
 
 ## The start hint, the level card, and the end screen with a one-time crash effect.
@@ -317,11 +333,6 @@ func _draw_messages() -> void:
 		message_label.text = (
 			"The dragon curls up for a nap.\nGems: %d\nPress Enter to play again" % session.score
 		)
-		if not _shown_game_over:  # the crash effect, once per run
-			_shown_game_over = true
-			flash.color = CRASH_COLOR
-			_shake = 0.4
-			_play("crash")
 	elif _transition > 0.0:
 		message_label.text = "Level %d\nThe lair grows deeper" % session.level
 	elif not session.started:
@@ -344,8 +355,8 @@ func _center(cell: Vector2i) -> Vector3:
 ## A fresh run from level 1 (and its map); a new seed so the first gem moves around.
 func _restart() -> void:
 	session = _new_session()
+	_connect_session()
 	_build_stage()
-	_shown_game_over = false
 	_transition = 0.0
 	_clock = 0.0
 	_redraw()
