@@ -9,12 +9,17 @@ const TILES := {
 	"floor": {"solid": false},
 	"wall": {"solid": true},
 }
+## The character each tile kind uses in a level text file.
+const SYMBOLS := {
+	"#": "wall",
+	".": "floor",
+}
 
 var size: Vector2i
 var tiles := {}  # Vector2i cell -> tile kind name
 
 
-## A floor ringed by walls: the default until you load levels from text files.
+## A floor ringed by walls: used when no level files are given (and by most tests).
 static func bordered(grid_size: Vector2i) -> Board:
 	var board := Board.new()
 	board.size = grid_size
@@ -22,6 +27,22 @@ static func bordered(grid_size: Vector2i) -> Board:
 		for y in grid_size.y:
 			var edge := x == 0 or y == 0 or x == grid_size.x - 1 or y == grid_size.y - 1
 			board.tiles[Vector2i(x, y)] = "wall" if edge else "floor"
+	return board
+
+
+## A board drawn as text, one row per line: "#" is wall, "." is floor.
+## Any other character counts as floor, so a typo never makes a hidden wall.
+## The board is as wide as the longest line and as tall as the number of lines.
+static func from_text(text: String) -> Board:
+	var board := Board.new()
+	var rows := text.strip_edges().split("\n")
+	var width := 0
+	for y in rows.size():
+		var row := rows[y].strip_edges()
+		width = maxi(width, row.length())
+		for x in row.length():
+			board.tiles[Vector2i(x, y)] = SYMBOLS.get(row[x], "floor")
+	board.size = Vector2i(width, rows.size())
 	return board
 
 

@@ -39,21 +39,31 @@ var gems_this_level: int = 0
 var leveled_up: bool = false
 ## True only on the tick the dragon hit a spike orb; the app reads it to play an effect.
 var hurt: bool = false
+## True only on the tick a gem was eaten; the app reads it to play a sound.
+var ate_gem: bool = false
 
 var _grid_size: Vector2i
+## Level maps as text, one per level (see Board.from_text). Empty means a plain border.
+var _maps: Array[String] = []
 ## Seeded so tests get the same "random" placement every time.
 var _rng := RandomNumberGenerator.new()
 ## Cells still to grow; one per tick, by keeping the cell the tail just left.
 var _pending_growth := 0
 
 
-func _init(grid_size: Vector2i, rng_seed: int = 0, growth_amount: int = GROWTH_PER_GEM) -> void:
+## maps: the text of each level, in order. Past the last map, the last one repeats.
+## With no maps the board is a plain border of size grid_size.
+func _init(
+	grid_size: Vector2i,
+	rng_seed: int = 0,
+	growth_amount: int = GROWTH_PER_GEM,
+	maps: Array[String] = []
+) -> void:
 	_grid_size = grid_size
+	_maps = maps
 	growth_per_gem = growth_amount
 	_rng.seed = rng_seed
-	board = Board.bordered(grid_size)
-	dragon = Dragon.new(grid_size)
-	_spawn_gem()
+	_load_level()
 
 
 ## Any arrow key starts the run, even one in the direction the dragon already faces
@@ -70,6 +80,7 @@ func tick() -> void:
 		return
 	leveled_up = false
 	hurt = false
+	ate_gem = false
 	var old_tail: Vector2i = dragon.body[-1]
 	dragon.tick()
 	var head: Vector2i = dragon.body[0]
@@ -94,6 +105,7 @@ func tick() -> void:
 	if head == gem:
 		score += 1
 		gems_this_level += 1
+		ate_gem = true
 		_pending_growth += growth_per_gem
 	if _pending_growth > 0:
 		dragon.body.append(old_tail)  # keep the old tail: the body is one cell longer
@@ -135,16 +147,30 @@ func free_cells() -> Array[Vector2i]:
 	return cells
 
 
-## Next level: back to a short dragon at the start, waiting for a key, a little faster.
+## The board for the current level: its map if there is one, else a plain border.
+func _board_for_level() -> Board:
+	if _maps.is_empty():
+		return Board.bordered(_grid_size)
+	return Board.from_text(_maps[mini(level, _maps.size()) - 1])
+
+
+## Set up the current level: its board, a short dragon at the start, no orbs, a gem.
+func _load_level() -> void:
+	board = _board_for_level()
+	_grid_size = board.size
+	dragon = Dragon.new(_grid_size)
+	hazards.clear()
+	_pending_growth = 0
+	_spawn_gem()
+
+
+## Next level: the next map, back to a short dragon waiting for a key, a little faster.
 func _next_level() -> void:
 	level += 1
 	gems_this_level = 0
 	leveled_up = true
-	_pending_growth = 0
-	hazards.clear()
-	dragon = Dragon.new(_grid_size)
 	started = false
-	_spawn_gem()
+	_load_level()
 
 
 ## Put the gem on a random free cell.

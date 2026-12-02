@@ -2,7 +2,9 @@
 ## It never decides rules: those live in core/session.gd.
 extends Node3D
 
-const GRID := Vector2i(48, 48)  # your call: bigger grids make the dragon feel finer
+const GRID := Vector2i(48, 48)  # used only if no level files are found
+const LEVEL_PATH := "res://levels/level%d.txt"  # level1.txt, level2.txt, ...
+const SOUND_PATH := "res://sounds/%s.wav"  # made by tools/build_sound.py
 const CAMERA_OFFSET := Vector3(0, 11, 7.5)  # above and behind the head
 const DIRECTIONS := {
 	"ui_up": Vector2i.UP,
@@ -16,8 +18,10 @@ const TRANSITION_SECONDS := 1.5  # fade-in from black between levels
 const CRASH_COLOR := Color(1.0, 0.6, 0.2, 0.5)  # warm amber
 const HURT_COLOR := Color(1.0, 0.15, 0.2, 0.35)  # red, for a spike orb hit
 
-var session := Session.new(GRID, randi())
+var session: Session
+var maps: Array[String] = []  # the text of each level file, read once at startup
 var meshes := {}  # kit piece name -> Mesh, shared by everything that shows it (Flyweight)
+var stage: Stage
 var segments: Array[MeshInstance3D] = []
 var hazard_nodes: Array[MeshInstance3D] = []
 var camera := Camera3D.new()
@@ -31,8 +35,10 @@ var gem := MeshInstance3D.new()
 var aura := MeshInstance3D.new()
 var gem_light := OmniLight3D.new()
 var sparkle := CPUParticles3D.new()
+var sounds := {}  # sound name -> AudioStreamPlayer
 
 var _clock := 0.0
+var _was_started := false  # so the start sound plays once each time the dragon wakes
 var _time := 0.0
 var _shake := 0.0
 var _transition := 0.0  # counts down while a new level fades in
@@ -43,11 +49,16 @@ var _last_gem := Session.NO_GEM
 
 
 func _ready() -> void:
+	maps = _load_maps()
+	session = _new_session()
 	meshes = Stage.load_kit()
 	_build_stage()
+	add_child(camera)
+	camera.position = _center(session.dragon.body[0]) + CAMERA_OFFSET
 	_build_hud()
 	_build_gem()
 	_build_sparkle()
+	_build_sounds()
 	_redraw()
 
 
@@ -70,9 +81,15 @@ func _process(delta: float) -> void:
 	while _clock >= session.tick_seconds():
 		_clock -= session.tick_seconds()
 		session.tick()
+		if session.ate_gem:
+			_play("gem")
 		if session.leveled_up:
 			_transition = TRANSITION_SECONDS
+			_build_stage()  # the new level has a new map
 		_redraw()
+	if session.started and not _was_started:  # the first arrow key woke the dragon
+		_play("start")
+	_was_started = session.started
 	_animate(delta)
 	_transition = move_toward(_transition, 0.0, delta)
 	fade.color.a = _transition / TRANSITION_SECONDS
@@ -81,11 +98,47 @@ func _process(delta: float) -> void:
 	_follow(delta)
 
 
-## Sky, light, and tiles live in app/stage.gd; the camera follows the head.
+## Reads levels/level1.txt, level2.txt, ... until one is missing. Reading files is the
+## app's job; the Session only ever sees the text, so tests can pass maps in directly.
+func _load_maps() -> Array[String]:
+	var found: Array[String] = []
+	var index := 1
+	while FileAccess.file_exists(LEVEL_PATH % index):
+		found.append(FileAccess.get_file_as_string(LEVEL_PATH % index))
+		index += 1
+	if found.is_empty():
+		push_warning("No level files in res://levels/; using a plain bordered board")
+	return found
+
+
+func _new_session() -> Session:
+	return Session.new(GRID, randi(), Session.GROWTH_PER_GEM, maps)
+
+
+## Sky, light, and tiles live in app/stage.gd. Built again whenever the map changes.
 func _build_stage() -> void:
-	add_child(Stage.new(session.board.tiles, meshes))
-	add_child(camera)
-	camera.position = _center(session.dragon.body[0]) + CAMERA_OFFSET
+	if stage:
+		stage.queue_free()
+	stage = Stage.new(session.board.tiles, meshes)
+	add_child(stage)
+
+
+## One player per generated sound. A missing file only warns, so the game still runs.
+func _build_sounds() -> void:
+	for sound_name in ["start", "gem", "crash"]:
+		var player := AudioStreamPlayer.new()
+		player.stream = load(SOUND_PATH % sound_name)
+		if player.stream == null:
+			push_warning("No sound %s; run deno task sound" % sound_name)
+		add_child(player)
+		sounds[sound_name] = player
+
+
+## Plays a sound; pitch above 1 makes it higher and shorter.
+func _play(sound_name: String, pitch := 1.0) -> void:
+	var player: AudioStreamPlayer = sounds[sound_name]
+	player.pitch_scale = pitch
+	player.play()
 
 
 ## Score, messages, the level fade, and the flash sit on a CanvasLayer, fixed on screen.
@@ -255,6 +308,7 @@ func _draw_hazards() -> void:
 	if session.hurt:
 		flash.color = HURT_COLOR
 		_shake = 0.25
+		_play("crash", 1.8)  # a smaller, higher bonk than a real crash
 
 
 ## The start hint, the level card, and the end screen with a one-time crash effect.
@@ -267,6 +321,7 @@ func _draw_messages() -> void:
 			_shown_game_over = true
 			flash.color = CRASH_COLOR
 			_shake = 0.4
+			_play("crash")
 	elif _transition > 0.0:
 		message_label.text = "Level %d\nThe lair grows deeper" % session.level
 	elif not session.started:
@@ -286,9 +341,10 @@ func _center(cell: Vector2i) -> Vector3:
 	return Vector3(cell.x + 0.5, 0, cell.y + 0.5)
 
 
-## A fresh run from level 1; a new seed so the first gem is not always in the same spot.
+## A fresh run from level 1 (and its map); a new seed so the first gem moves around.
 func _restart() -> void:
-	session = Session.new(GRID, randi())
+	session = _new_session()
+	_build_stage()
 	_shown_game_over = false
 	_transition = 0.0
 	_clock = 0.0
