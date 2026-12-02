@@ -7,6 +7,8 @@ to learn where your project is headed. Replace each _italic prompt_.
 
 A dragon that gems in its own lair, each gems it eats grows in size. Playing this should give off the feeling of cozyness and relaxation.
 
+The code uses 48×48 in app/main.gd
+
 ## Menu choices
 
 Two items from two different groups (see the D4 guide's "The menu" tab).

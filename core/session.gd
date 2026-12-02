@@ -12,10 +12,12 @@ const NO_GEM := Vector2i(-1, -1)
 var board: Board
 var dragon: Dragon
 ## The cell the gem sits on.
-var gem: Vector2i
+var gem: Vector2i = NO_GEM
 ## Gems eaten this run.
 var score: int = 0
 var game_over: bool = false
+var _pending_growth := 0
+var started: bool = false
 var growth_per_gem: int
 
 var _grid_size: Vector2i
@@ -25,10 +27,19 @@ var _rng := RandomNumberGenerator.new()
 var _pending_growth := 0
 
 
+func turn(direction: Vector2i) -> void:
+	if game_over:
+		return
+	started = true
+	dragon.turn(direction)
+
+
 func _init(grid_size: Vector2i, rng_seed: int = 0, growth_amount: int = GROWTH_PER_GEM) -> void:
 	_grid_size = grid_size
 	growth_per_gem = growth_amount
+	growth_per_gem = growth_amount
 	_rng.seed = rng_seed
+
 	board = Board.bordered(grid_size)
 	dragon = Dragon.new(grid_size)
 	_spawn_gem()
@@ -37,7 +48,7 @@ func _init(grid_size: Vector2i, rng_seed: int = 0, growth_amount: int = GROWTH_P
 ## One step of the rules. Collisions and eating need the dragon and something else,
 ## which is why they go here rather than in Dragon.tick.
 func tick() -> void:
-	if game_over:
+	if game_over or not started:
 		return
 	var old_tail: Vector2i = dragon.body[-1]
 	dragon.tick()
@@ -62,21 +73,17 @@ func tick() -> void:
 		_spawn_gem()  # after growing, so the new gem avoids the new tail too
 
 
-## Every cell that is not solid and not part of the dragon.
-func free_cells() -> Array[Vector2i]:
-	var cells: Array[Vector2i] = []
+## Put the gem on a random free cell.
+func _spawn_gem() -> void:
+	var free_cells: Array[Vector2i] = []
 	for y in range(_grid_size.y):
 		for x in range(_grid_size.x):
 			var cell := Vector2i(x, y)
-			if not board.is_solid(cell) and not dragon.body.has(cell):
-				cells.append(cell)
-	return cells
+			if not board.is_solid(cell) and not (cell in dragon.body):
+				free_cells.append(cell)
 
-
-## Put the gem on a random free cell.
-func _spawn_gem() -> void:
-	var cells := free_cells()
-	if cells.is_empty():
+	if free_cells.is_empty():
 		gem = NO_GEM
 		return
-	gem = cells[_rng.randi_range(0, cells.size() - 1)]
+
+	gem = free_cells[_rng.randi_range(0, free_cells.size() - 1)]

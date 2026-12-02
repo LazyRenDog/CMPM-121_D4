@@ -1,8 +1,11 @@
 extends "res://tests/test_case.gd"
 
+# On a 10x10 board the dragon starts at (5, 5) heading right, body (5,5) (4,5) (3,5) (2,5).
+
 
 func test_a_tick_moves_the_dragon_head() -> void:
 	var session := Session.new(Vector2i(10, 10))
+	session.turn(Vector2i.RIGHT)
 	session.tick()
 	assert_eq(session.dragon.body[0], Vector2i(6, 5))
 
@@ -13,13 +16,14 @@ func test_the_dragon_starts_on_open_floor_inside_a_wall() -> void:
 	assert_true(not session.board.is_solid(session.dragon.body[0]))
 
 
-## A session on a 10x10 board whose gem sits right where the head goes next.
+# --- Step 1: gems, growth, score ---
+
+
+## A started session on a 10x10 board whose gem sits right where the head goes next.
 func _session_with_gem_ahead() -> Session:
-	var size := Vector2i(10, 10)
-	var preview := Session.new(size)  # same seed, so it moves exactly like the real one
-	preview.tick()
-	var session := Session.new(size)
-	session.gem = preview.dragon.body[0]
+	var session := Session.new(Vector2i(10, 10))
+	session.turn(Vector2i.RIGHT)
+	session.gem = session.dragon.body[0] + session.dragon.heading
 	return session
 
 
@@ -55,3 +59,51 @@ func test_same_seed_places_the_same_gem() -> void:
 	var a := Session.new(Vector2i(10, 10), 7)
 	var b := Session.new(Vector2i(10, 10), 7)
 	assert_eq(a.gem, b.gem)
+
+
+# --- Step 2: a game that starts and ends ---
+
+
+func test_nothing_moves_until_first_input() -> void:
+	var session := Session.new(Vector2i(10, 10), 1)
+	var start_head := session.dragon.body[0]
+	for i in 3:
+		session.tick()
+	assert_eq(session.dragon.body[0], start_head)
+	assert_true(not session.started)
+	session.turn(Vector2i.RIGHT)  # same direction it faces: still starts the run
+	session.tick()
+	assert_eq(session.dragon.body[0], start_head + Vector2i.RIGHT)
+
+
+func test_hitting_a_wall_ends_the_run() -> void:
+	var session := Session.new(Vector2i(10, 10))
+	session.turn(Vector2i.RIGHT)
+	for i in 3:  # x = 6, 7, 8 are open floor
+		session.tick()
+	assert_true(not session.game_over)
+	session.tick()  # x = 9 is the border wall
+	assert_true(session.game_over)
+
+
+func test_biting_the_body_ends_the_run() -> void:
+	var session := Session.new(Vector2i(10, 10))
+	# A hook shape: heading down, and turning left runs into the body.
+	session.dragon.body.assign(
+		[Vector2i(5, 5), Vector2i(5, 4), Vector2i(4, 4), Vector2i(4, 5), Vector2i(4, 6)]
+	)
+	session.dragon.heading = Vector2i.DOWN
+	session.turn(Vector2i.LEFT)
+	session.tick()
+	assert_true(session.game_over)
+
+
+func test_chasing_the_tail_into_the_cell_it_leaves_is_safe() -> void:
+	var session := Session.new(Vector2i(10, 10))
+	# A 2x2 loop: the head turns into the tail's cell just as the tail moves on.
+	session.dragon.body.assign([Vector2i(5, 5), Vector2i(5, 4), Vector2i(4, 4), Vector2i(4, 5)])
+	session.dragon.heading = Vector2i.DOWN
+	session.turn(Vector2i.LEFT)
+	session.tick()
+	assert_true(not session.game_over)
+	assert_eq(session.dragon.body[0], Vector2i(4, 5))
