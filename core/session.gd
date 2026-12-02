@@ -4,6 +4,12 @@
 class_name Session
 extends RefCounted
 
+signal run_started
+signal ate(cell: Vector2i)
+signal crashed(final_score: int)
+signal hazard_hit
+singal level_changed(new_level: int)
+
 ## How many body cells the dragon gains per gem, unless a test asks for another amount.
 const GROWTH_PER_GEM := 1
 ## Means "no gem on the board" (only when there is no free cell left).
@@ -69,8 +75,13 @@ func _init(
 ## Any arrow key starts the run, even one in the direction the dragon already faces
 ## (Dragon.turn ignores that one, but it still counts as "the player is ready").
 func turn(direction: Vector2i) -> void:
+	if game_over:
+		return
+	var was_started := started
 	started = true
 	dragon.turn(direction)
+	if not was_started:
+		run_started.emit()
 
 
 ## One step of the rules. Collisions and eating need the dragon and something else,
@@ -88,19 +99,23 @@ func tick() -> void:
 	# Hitting a wall ends the run.
 	if board.is_solid(head):
 		game_over = true
+		crashed.emit(score)
 		return
 	# Biting the body ends the run. The tail has already moved on, so chasing it is safe.
 	if dragon.body.slice(1).has(head):
 		game_over = true
+		crashed.emit(score)
 		return
 	# A spike orb costs length; at the smallest size it ends the run.
 	if hazards.has(head):
 		hazards.erase(head)
 		if dragon.body.size() <= MIN_LENGTH:
 			game_over = true
+			crashed.emit(score)
 			return
 		_shrink(hazard_damage())
 		hurt = true
+		hazard_hit.emit()
 
 	if head == gem:
 		score += 1
@@ -114,6 +129,7 @@ func tick() -> void:
 		_spawn_gem()  # after growing, so the new gem avoids the new tail too
 		if gems_this_level % HAZARD_EVERY_GEMS == 0:
 			_spawn_hazard()
+		ate.emit(eaten_cell)
 
 	_age_hazards()
 	if gems_this_level >= GEMS_PER_LEVEL:
@@ -171,6 +187,7 @@ func _next_level() -> void:
 	leveled_up = true
 	started = false
 	_load_level()
+	level_changed.emit(level)
 
 
 ## Put the gem on a random free cell.
