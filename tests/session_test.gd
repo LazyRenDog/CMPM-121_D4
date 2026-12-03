@@ -150,6 +150,7 @@ func test_each_level_ticks_faster() -> void:
 
 func test_a_spike_orb_appears_after_enough_gems() -> void:
 	var session := Session.new(Vector2i(40, 40))
+	session.hazards.clear()
 	session.turn(Vector2i.RIGHT)
 	_eat_gems(session, Session.HAZARD_EVERY_GEMS)
 	assert_eq(session.hazards.size(), 1)
@@ -158,13 +159,14 @@ func test_a_spike_orb_appears_after_enough_gems() -> void:
 func test_spike_orbs_spawn_away_from_the_head_and_off_the_body() -> void:
 	for rng_seed in 20:
 		var session := Session.new(Vector2i(40, 40), rng_seed)
-		session.turn(Vector2i.RIGHT)
-		_eat_gems(session, Session.HAZARD_EVERY_GEMS)
 		var head := session.dragon.body[0]
+		assert_eq(session.hazards.size(), 5)
+
 		for cell in session.hazards:
 			var distance := absi(cell.x - head.x) + absi(cell.y - head.y)
 			assert_true(distance >= Session.HAZARD_SAFE_DISTANCE)
 			assert_true(not session.dragon.body.has(cell))
+			assert_true(not session.board.is_solid(cell))
 			assert_true(cell != session.gem)
 
 
@@ -203,6 +205,7 @@ func test_a_spike_orb_at_the_smallest_size_ends_the_run() -> void:
 
 func test_spike_orbs_vanish_after_a_while() -> void:
 	var session := Session.new(Vector2i(10, 10))
+	session.hazards.clear()
 	session.gem = Vector2i(8, 8)
 	session.turn(Vector2i.RIGHT)
 	session.hazards[Vector2i(2, 8)] = 2
