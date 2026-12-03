@@ -31,6 +31,7 @@ var flash := ColorRect.new()
 var fade := ColorRect.new()
 
 var gem_root := Node3D.new()  # sits on the gem's cell; everything below moves with it
+var extra_gem_nodes: Array[Node3D] = []
 var gem := MeshInstance3D.new()
 var aura := MeshInstance3D.new()
 var gem_light := OmniLight3D.new()
@@ -219,6 +220,11 @@ func _build_gem() -> void:
 
 	add_child(gem_root)
 
+	for i in range(Session.GEM_COUNT - 1):
+		var extra := gem_root.duplicate() as Node3D
+		add_child(extra)
+		extra_gem_nodes.append(extra)
+
 
 ## A one-shot burst of glowing dots, played where a gem is eaten.
 func _build_sparkle() -> void:
@@ -264,6 +270,9 @@ func _animate(delta: float) -> void:
 	gem_light.light_energy = 0.4 + 0.6 * pulse
 	_appear = move_toward(_appear, 1.0, delta * 4.0)
 	gem_root.scale = Vector3.ONE * _appear
+	for node in extra_gem_nodes:
+		node.rotation.y += 1.5 * delta
+		node.position.y = bob
 	for node in hazard_nodes:
 		node.rotation.y -= 2.0 * delta
 
@@ -307,6 +316,13 @@ func _draw_dragon() -> void:
 func _draw_gem() -> void:
 	gem_root.visible = session.gem != Session.NO_GEM
 	gem_root.position = _center(session.gem)
+
+	for i in range(extra_gem_nodes.size()):
+		var node := extra_gem_nodes[i]
+		node.visible = i < session.extra_gems.size()
+		if node.visible:
+			node.position = _center(session.extra_gems[i])
+
 	score_label.text = "Gems: %d    Level %d" % [session.score, session.level]
 
 
