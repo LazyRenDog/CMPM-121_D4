@@ -47,14 +47,10 @@ var sparkle := CPUParticles3D.new()
 var sounds := {}  # sound name -> AudioStreamPlayer
 
 var _clock := 0.0
-var _was_started := false  # so the start sound plays once each time the dragon wakes
 var _time := 0.0
 var _shake := 0.0
 var _transition := 0.0  # counts down while a new level fades in
-var _shown_game_over := false
 var _appear := 1.0  # 0 -> 1 as a new gem pops in
-var _last_score := 0
-var _last_gem := Session.NO_GEM
 
 
 func _ready() -> void:
