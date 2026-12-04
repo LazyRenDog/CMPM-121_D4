@@ -12,6 +12,12 @@ const DIRECTIONS := {
 	"ui_left": Vector2i.LEFT,
 	"ui_right": Vector2i.RIGHT,
 }
+const WASD_DIRECTIONS := {
+	KEY_W: Vector2i.UP,
+	KEY_S: Vector2i.DOWN,
+	KEY_A: Vector2i.LEFT,
+	KEY_D: Vector2i.RIGHT,
+}
 const GEM_GLOW := Color(0.1, 1.0, 0.3)  # saturated green: aura, light, and sparkles
 const GEM_CENTER_Y := 0.375  # the gem model is 3 voxels tall; this is its middle
 const TRANSITION_SECONDS := 1.5  # fade-in from black between levels
@@ -26,6 +32,8 @@ var segments: Array[MeshInstance3D] = []
 var hazard_nodes: Array[MeshInstance3D] = []
 var camera := Camera3D.new()
 var score_label := Label.new()
+var compass_label := Label.new()
+var gem_pointer := Node3D.new()
 var message_label := Label.new()
 var flash := ColorRect.new()
 var fade := ColorRect.new()
@@ -59,6 +67,7 @@ func _ready() -> void:
 	camera.position = _center(session.dragon.body[0]) + CAMERA_OFFSET
 	_build_hud()
 	_build_gem()
+	_build_gem_pointer()
 	_build_sparkle()
 	_build_sounds()
 	_redraw()
@@ -107,6 +116,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.is_action_pressed("ui_accept"):  # Enter or Space
 			_restart()
 		return
+
+	if event is InputEventKey and event.pressed and not event.echo:
+		if WASD_DIRECTIONS.has(event.keycode):
+			session.turn(WASD_DIRECTIONS[event.keycode])
+			return
 
 	for action in DIRECTIONS:
 		if event.is_action_pressed(action):
@@ -188,6 +202,10 @@ func _build_hud() -> void:
 	score_label.position = Vector2(16, 12)
 	score_label.add_theme_font_size_override("font_size", 28)
 	hud.add_child(score_label)
+
+	compass_label.position = Vector2(16, 48)
+	compass_label.add_theme_font_size_override("font_size", 20)
+	hud.add_child(compass_label)
 
 	message_label.set_anchors_preset(Control.PRESET_FULL_RECT)
 	message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -323,7 +341,71 @@ func _draw_gem() -> void:
 		if node.visible:
 			node.position = _center(session.extra_gems[i])
 
-	score_label.text = "Gems: %d    Level %d" % [session.score, session.level]
+	score_label.text = (
+		"Gems: %d    Level %d (%d/%d)"
+		% [session.score, session.level, session.gems_this_level, Session.GEMS_PER_LEVEL]
+	)
+	compass_label.text = _nearest_gem_hint()
+
+
+## Aims the 3D pointer at the closest gem and returns a screen-relative HUD hint.
+func _nearest_gem_hint() -> String:
+	var targets: Array[Vector2i] = []
+	if session.gem != Session.NO_GEM:
+		targets.append(session.gem)
+	for extra in session.extra_gems:
+		targets.append(extra)
+	if targets.is_empty():
+		gem_pointer.visible = false
+		return ""
+
+	var head := session.dragon.body[0]
+	var closest := targets[0]
+	var best_dist := absi(closest.x - head.x) + absi(closest.y - head.y)
+	for target in targets:
+		var dist := absi(target.x - head.x) + absi(target.y - head.y)
+		if dist < best_dist:
+			best_dist = dist
+			closest = target
+
+	var delta := closest - head
+	var dir := Vector3(delta.x, 0.0, delta.y)
+	if dir.length_squared() < 0.01:
+		gem_pointer.visible = false
+		return "Nearest gem: here"
+
+	dir = dir.normalized()
+	gem_pointer.visible = true
+	gem_pointer.position = _center(head) + dir * 1.4 + Vector3(0.0, 0.55, 0.0)
+	gem_pointer.rotation.y = atan2(-dir.x, -dir.z)
+
+	var parts: Array[String] = []
+	if delta.y < 0:
+		parts.append("Up")
+	elif delta.y > 0:
+		parts.append("Down")
+	if delta.x < 0:
+		parts.append("Left")
+	elif delta.x > 0:
+		parts.append("Right")
+	return "Nearest gem: %s (%d)" % ["-".join(parts), best_dist]
+
+
+## A small glowing green cone that orbits the dragon's head and points to the nearest gem.
+func _build_gem_pointer() -> void:
+	var cone := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 0.0
+	mesh.bottom_radius = 0.16
+	mesh.height = 0.42
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = GEM_GLOW
+	mesh.material = mat
+	cone.mesh = mesh
+	cone.rotation.x = -PI / 2.0  # align the cone tip with -Z
+	gem_pointer.add_child(cone)
+	add_child(gem_pointer)
 
 
 ## Spike orbs where the Session keeps them; they blink in their last 2 seconds.
@@ -355,7 +437,7 @@ func _draw_messages() -> void:
 	elif _transition > 0.0:
 		message_label.text = "Level %d\nThe lair grows deeper" % session.level
 	elif not session.started:
-		message_label.text = "Level %d\nPress an arrow key to wake the dragon" % session.level
+		message_label.text = "Level %d\nPress WASD or arrow keys to wake the dragon" % session.level
 	else:
 		message_label.text = ""
 
